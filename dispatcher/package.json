@@ -1,0 +1,16 @@
+{
+  "name": "ado-github-dispatcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Azure Function that forwards Azure DevOps work item updates to GitHub repository_dispatch.",
+  "main": "src/functions/*.js",
+  "scripts": {
+    "start": "func start"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.0.0"
+  }
+}
