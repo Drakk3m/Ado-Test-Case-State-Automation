@@ -27,3 +27,4 @@ Sandbox configuration reminders:
 * Project workflow state names are configurable per project under `states`; use `approved: Approval` when the ADO process uses `Approval` instead of `Approved`.
 * `ado.dry-run=true` still performs real Azure DevOps reads, but suppresses PATCH and comment writes.
 * The validated write-enabled sandbox used visible approval fields `Custom.ApproverTech` and `Custom.ApproverTest`; verify field reference names in ADO before enabling writes.
+* `fields.test-version` is optional. When configured, a Test Case moving from the configured approved state back to configured Design or In Review increments that field by 1 and clears both approval fields. If it is not configured, existing approval reset behavior is preserved.

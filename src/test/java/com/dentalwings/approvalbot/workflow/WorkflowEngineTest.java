@@ -14,12 +14,14 @@ import com.dentalwings.approvalbot.domain.Identity;
 import com.dentalwings.approvalbot.domain.PatchOperation;
 import com.dentalwings.approvalbot.domain.ProcessingResult;
 import com.dentalwings.approvalbot.domain.WorkflowInput;
+import com.dentalwings.approvalbot.workflow.patch.PatchBuilder;
 
 class WorkflowEngineTest
 {
 
     private static final String SME_FIELD = "Custom.ApprovedBySME";
     private static final String SQA_FIELD = "Custom.ApprovedBySQA";
+    private static final String TEST_VERSION_FIELD = "Custom.TestVersion";
     private static final String TITLE_FIELD = "System.Title";
     private static final String DESCRIPTION_FIELD = "System.Description";
 
@@ -91,6 +93,106 @@ class WorkflowEngineTest
         assertThat(decision.patchOperations()).containsExactly(PatchOperation.replaceField("System.State", "In Review"),
                 PatchOperation.replaceField(SME_FIELD, ""), PatchOperation.replaceField(SQA_FIELD, ""));
         assertThat(decision.comment()).contains("cannot move directly from Design to Approved");
+    }
+
+    @Test
+    void approvedToInReviewIncrementsTestVersionAndClearsApprovals()
+    {
+        var current = fields(TEST_VERSION_FIELD, 3, SME_FIELD, "Ana Perez <ana@example.com>", SQA_FIELD,
+                "Sam Quality <sam@example.com>");
+
+        var decision = workflowEngine.decide(
+                input("Approved", "In Review", configWithTestVersion(), nonApprover(), current, current));
+
+        assertThat(decision.result()).isEqualTo(ProcessingResult.COMPLETED);
+        assertThat(decision.patchOperations()).containsExactly(PatchOperation.replaceField(TEST_VERSION_FIELD, 4L),
+                PatchOperation.replaceField(SME_FIELD, ""), PatchOperation.replaceField(SQA_FIELD, ""));
+        assertThat(decision.reason())
+                .isEqualTo("Approved state returned to working state; Test Version incremented and approvals cleared.");
+    }
+
+    @Test
+    void approvedToDesignIncrementsTestVersionAndClearsApprovals()
+    {
+        var current = fields(TEST_VERSION_FIELD, "7", SME_FIELD, "Ana Perez <ana@example.com>", SQA_FIELD,
+                "Sam Quality <sam@example.com>");
+
+        var decision = workflowEngine
+                .decide(input("Approved", "Design", configWithTestVersion(), nonApprover(), current, current));
+
+        assertThat(decision.result()).isEqualTo(ProcessingResult.COMPLETED);
+        assertThat(decision.patchOperations()).containsExactly(PatchOperation.replaceField(TEST_VERSION_FIELD, 8L),
+                PatchOperation.replaceField(SME_FIELD, ""), PatchOperation.replaceField(SQA_FIELD, ""));
+    }
+
+    @Test
+    void approvedToInReviewWithoutTestVersionConfigPreservesExistingBehavior()
+    {
+        var current = Map.<String, Object>of();
+
+        var decision = workflowEngine
+                .decide(input("Approved", "In Review", config(true), nonApprover(), current, current));
+
+        assertThat(decision.result()).isEqualTo(ProcessingResult.SKIPPED);
+        assertThat(decision.patchRequired()).isFalse();
+        assertThat(decision.patchOperations()).noneMatch(operation -> operation.path().contains(TEST_VERSION_FIELD));
+    }
+
+    @Test
+    void inReviewContentChangeDoesNotIncrementTestVersion()
+    {
+        var previous = fields(TEST_VERSION_FIELD, 3, TITLE_FIELD, "Old", SME_FIELD, "Ana Perez <ana@example.com>",
+                SQA_FIELD, "Sam Quality <sam@example.com>");
+        var current = fields(TEST_VERSION_FIELD, 3, TITLE_FIELD, "New", SME_FIELD, "Ana Perez <ana@example.com>",
+                SQA_FIELD, "Sam Quality <sam@example.com>");
+
+        var decision = workflowEngine
+                .decide(input("In Review", "In Review", configWithTestVersion(), sme(), previous, current));
+
+        assertThat(decision.patchOperations()).containsExactly(PatchOperation.replaceField(SME_FIELD, ""),
+                PatchOperation.replaceField(SQA_FIELD, ""), PatchOperation.replaceField(SME_FIELD, "Ana Perez"));
+        assertThat(decision.patchOperations()).noneMatch(operation -> operation.path().contains(TEST_VERSION_FIELD));
+    }
+
+    @Test
+    void designToInReviewDoesNotIncrementTestVersion()
+    {
+        var previous = fields(TEST_VERSION_FIELD, 3);
+        var current = fields(TEST_VERSION_FIELD, 3);
+
+        var decision = workflowEngine
+                .decide(input("Design", "In Review", configWithTestVersion(), nonApprover(), previous, current));
+
+        assertThat(decision.patchOperations()).noneMatch(operation -> operation.path().contains(TEST_VERSION_FIELD));
+    }
+
+    @Test
+    void nonNumericTestVersionDoesNotGetSilentlyOverwritten()
+    {
+        var current = fields(TEST_VERSION_FIELD, "version-three", SME_FIELD, "Ana Perez <ana@example.com>", SQA_FIELD,
+                "Sam Quality <sam@example.com>");
+
+        var decision = workflowEngine.decide(
+                input("Approved", "In Review", configWithTestVersion(), nonApprover(), current, current));
+
+        assertThat(decision.result()).isEqualTo(ProcessingResult.FAILED_NON_RETRYABLE);
+        assertThat(decision.patchRequired()).isFalse();
+        assertThat(decision.reason()).isEqualTo("Test Version value is non-numeric; no workflow changes were applied.");
+    }
+
+    @Test
+    void approvedToInReviewPatchStillStartsWithRevisionTest()
+    {
+        var current = fields(TEST_VERSION_FIELD, null, SME_FIELD, "Ana Perez <ana@example.com>", SQA_FIELD,
+                "Sam Quality <sam@example.com>");
+        var decision = workflowEngine.decide(
+                input("Approved", "In Review", configWithTestVersion(), nonApprover(), current, current));
+
+        var patch = new PatchBuilder().build(27, decision);
+
+        assertThat(patch).containsExactly(PatchOperation.testRevision(27),
+                PatchOperation.replaceField(TEST_VERSION_FIELD, 1L), PatchOperation.replaceField(SME_FIELD, ""),
+                PatchOperation.replaceField(SQA_FIELD, ""));
     }
 
     @Test
@@ -722,6 +824,13 @@ class WorkflowEngineTest
                 currentFields, config);
     }
 
+    private WorkflowInput input(String previousState, String currentState, ProjectApprovalConfig config,
+            Identity changedBy, Map<String, Object> previousFields, Map<String, Object> currentFields)
+    {
+        return new WorkflowInput("ProjectA", 1, 1, "Test Case", previousState, currentState, changedBy,
+                previousFields, currentFields, config);
+    }
+
     private ProjectApprovalConfig config(boolean enabled)
     {
         return config(enabled, Set.of("ana@example.com"), Set.of("sam@example.com"));
@@ -742,6 +851,13 @@ class WorkflowEngineTest
     {
         return new ProjectApprovalConfig("ProjectA", enabled, Set.of("Test Case"), SME_FIELD, SQA_FIELD,
                 Set.of(TITLE_FIELD, DESCRIPTION_FIELD), smeUsers, sqaUsers, "bot@example.com", stateNames);
+    }
+
+    private ProjectApprovalConfig configWithTestVersion()
+    {
+        return new ProjectApprovalConfig("ProjectA", true, Set.of("Test Case"), SME_FIELD, SQA_FIELD,
+                TEST_VERSION_FIELD, Set.of(TITLE_FIELD, DESCRIPTION_FIELD), Set.of("ana@example.com"),
+                Set.of("sam@example.com"), "bot@example.com", WorkflowStateNames.defaults());
     }
 
     private Identity sme()

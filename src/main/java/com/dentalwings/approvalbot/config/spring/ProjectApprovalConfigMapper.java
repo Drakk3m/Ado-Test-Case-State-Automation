@@ -25,7 +25,7 @@ public class ProjectApprovalConfigMapper
         var states = projectProperties.getStates();
         return new ProjectApprovalConfig(projectName, projectProperties.isEnabled(),
                 projectProperties.getSupportedWorkItemTypes(), fields.getApprovedBySme(), fields.getApprovedBySqa(),
-                fields.getReversibleBusinessFields(), approvals.getSmeUsers(), approvals.getSqaUsers(),
+                fields.getTestVersion(), fields.getReversibleBusinessFields(), approvals.getSmeUsers(), approvals.getSqaUsers(),
                 botProperties.getIdentityEmail(), new WorkflowStateNames(trimToNull(states.getDesign()),
                 trimToNull(states.getInReview()), trimToNull(states.getApproved())));
     }
