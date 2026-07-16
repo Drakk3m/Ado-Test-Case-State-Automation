@@ -14,6 +14,7 @@ import com.dentalwings.approvalbot.ado.http.AdoClientNonRetryableException;
 import com.dentalwings.approvalbot.ado.http.AdoClientRetryableException;
 import com.dentalwings.approvalbot.domain.Identity;
 import com.dentalwings.approvalbot.domain.PatchOperation;
+import com.dentalwings.approvalbot.domain.ProcessingResult;
 import com.dentalwings.approvalbot.domain.WorkflowDecision;
 import com.dentalwings.approvalbot.domain.WorkflowInput;
 import com.dentalwings.approvalbot.workflow.WorkflowEngine;
@@ -72,6 +73,15 @@ public class WorkItemProcessingService
         LOGGER.info("Workflow decision project={} workItemId={} revision={} result={} patchRequired={} reason={}",
                 command.workItemKey().project(), command.workItemKey().workItemId(), command.revision(),
                 workflowDecision.result(), workflowDecision.patchRequired(), workflowDecision.reason());
+
+        if (workflowDecision.result() == ProcessingResult.FAILED_NON_RETRYABLE)
+        {
+            return WorkItemProcessingResult.failedNonRetryable(workflowDecision.reason(), workflowDecision);
+        }
+        if (workflowDecision.result() == ProcessingResult.FAILED_RETRYABLE)
+        {
+            return WorkItemProcessingResult.failedRetryable(workflowDecision.reason(), workflowDecision);
+        }
 
         if (!workflowDecision.patchRequired())
         {

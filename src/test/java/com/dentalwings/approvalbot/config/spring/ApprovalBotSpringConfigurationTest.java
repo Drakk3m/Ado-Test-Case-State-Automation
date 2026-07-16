@@ -32,6 +32,8 @@ class ApprovalBotSpringConfigurationTest {
                 .containsExactly("Test Case");
         assertThat(properties.getAdo().getProjects().get("ProjectA").getFields().getApprovedBySme())
                 .isEqualTo("Custom.ApprovedBySME");
+        assertThat(properties.getAdo().getProjects().get("ProjectA").getFields().getTestVersion())
+                .isEqualTo("Custom.TestVersion");
         assertThat(properties.getAdo().getProjects().get("ProjectA").getStates().getDesign()).isEqualTo("Design");
         assertThat(properties.getAdo().getProjects().get("ProjectA").getStates().getInReview()).isEqualTo("In Review");
         assertThat(properties.getAdo().getProjects().get("ProjectA").getStates().getApproved()).isEqualTo("Approved");
@@ -93,6 +95,7 @@ class ApprovalBotSpringConfigurationTest {
         assertThat(mapped.enabled()).isTrue();
         assertThat(mapped.approvedBySmeField()).isEqualTo("Custom.ApprovedBySME");
         assertThat(mapped.approvedBySqaField()).isEqualTo("Custom.ApprovedBySQA");
+        assertThat(mapped.testVersionField()).isEqualTo("Custom.TestVersion");
         assertThat(mapped.smeUsers()).containsExactly("ana.perez@company.com");
         assertThat(mapped.sqaUsers()).containsExactly("carlos.gomez@company.com");
         assertThat(mapped.botIdentityEmail()).isEqualTo("ado-approval-bot@company.com");
@@ -335,6 +338,7 @@ class ApprovalBotSpringConfigurationTest {
                       fields:
                         approved-by-sme: Custom.ApprovedBySME
                         approved-by-sqa: Custom.ApprovedBySQA
+                        test-version: Custom.TestVersion
                         reversible-business-fields:
                           - System.Title
                           - System.Description

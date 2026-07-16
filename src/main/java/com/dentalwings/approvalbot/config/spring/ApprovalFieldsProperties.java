@@ -7,6 +7,7 @@ public class ApprovalFieldsProperties {
 
     private String approvedBySme;
     private String approvedBySqa;
+    private String testVersion;
     private Set<String> reversibleBusinessFields = new LinkedHashSet<>();
 
     public String getApprovedBySme() {
@@ -23,6 +24,14 @@ public class ApprovalFieldsProperties {
 
     public void setApprovedBySqa(String approvedBySqa) {
         this.approvedBySqa = approvedBySqa;
+    }
+
+    public String getTestVersion() {
+        return testVersion;
+    }
+
+    public void setTestVersion(String testVersion) {
+        this.testVersion = testVersion;
     }
 
     public Set<String> getReversibleBusinessFields() {

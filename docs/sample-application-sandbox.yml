@@ -15,6 +15,8 @@ ado:
       fields:
         approved-by-sme: Custom.ApproverTech
         approved-by-sqa: Custom.ApproverTest
+        # Optional. Set to the real ADO Test Version field reference name after verifying it.
+        # test-version: Custom.TestVersion
         reversible-business-fields:
           - System.Title
           - System.Description

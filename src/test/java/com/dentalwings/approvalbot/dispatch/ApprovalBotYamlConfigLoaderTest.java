@@ -35,6 +35,7 @@ class ApprovalBotYamlConfigLoaderTest
                       fields:
                         approved-by-sme: Custom.ApproverTech
                         approved-by-sqa: Custom.ApproverTest
+                        test-version: Custom.TestVersion
                         reversible-business-fields:
                           - System.Title
                       approvals:
@@ -54,6 +55,8 @@ class ApprovalBotYamlConfigLoaderTest
         assertThat(properties.getAdo().getProjects()).containsKey("Project A");
         assertThat(properties.getAdo().getProjects().get("Project A").getSupportedWorkItemTypes())
                 .contains("Test Case");
+        assertThat(properties.getAdo().getProjects().get("Project A").getFields().getTestVersion())
+                .isEqualTo("Custom.TestVersion");
         assertThat(properties.getBot().getIdentityEmail()).isEqualTo("bot@example.com");
     }
 

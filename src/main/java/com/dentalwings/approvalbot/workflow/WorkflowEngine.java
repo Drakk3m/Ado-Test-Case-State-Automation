@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import com.dentalwings.approvalbot.config.ProjectApprovalConfig;
 import com.dentalwings.approvalbot.config.WorkflowStateNames;
@@ -72,6 +73,10 @@ public class WorkflowEngine
             return WorkflowDecision.skipped("Current state is out of scope.");
         }
 
+        if (isApprovedToWorkingTransition(input, stateNames) && hasConfiguredTestVersionField(config))
+        {
+            return handleApprovedToWorkingState(input, config);
+        }
         if (stateEquals(stateNames.design(), input.previousState())
                 && stateEquals(stateNames.approved(), input.currentState()))
         {
@@ -91,6 +96,23 @@ public class WorkflowEngine
         }
 
         return WorkflowDecision.skipped("No workflow action required.");
+    }
+
+    private WorkflowDecision handleApprovedToWorkingState(WorkflowInput input, ProjectApprovalConfig config)
+    {
+        var testVersion = nextTestVersion(input.currentFields().get(config.testVersionField()));
+        if (testVersion.isEmpty())
+        {
+            return WorkflowDecision.failedNonRetryable(
+                    "Test Version value is non-numeric; no workflow changes were applied.");
+        }
+
+        var operations = new ArrayList<PatchOperation>();
+        operations.add(PatchOperation.replaceField(config.testVersionField(), testVersion.get()));
+        operations.add(clearApprovalField(config.approvedBySmeField()));
+        operations.add(clearApprovalField(config.approvedBySqaField()));
+        return WorkflowDecision.completed(operations, null,
+                "Approved state returned to working state; Test Version incremented and approvals cleared.");
     }
 
     private WorkflowDecision handleDesign(WorkflowInput input, ProjectApprovalConfig config)
@@ -451,6 +473,43 @@ public class WorkflowEngine
         return PatchOperation.replaceField(field, "");
     }
 
+    private Optional<Long> nextTestVersion(Object value)
+    {
+        if (value == null || value.toString().isBlank())
+        {
+            return Optional.of(1L);
+        }
+        if (value instanceof Number number)
+        {
+            var current = number.longValue();
+            if ((value instanceof Float || value instanceof Double) && number.doubleValue() % 1 != 0)
+            {
+                return Optional.empty();
+            }
+            return increment(current);
+        }
+        try
+        {
+            return increment(Long.parseLong(value.toString().trim()));
+        }
+        catch (NumberFormatException exception)
+        {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<Long> increment(long current)
+    {
+        try
+        {
+            return Optional.of(Math.incrementExact(current));
+        }
+        catch (ArithmeticException exception)
+        {
+            return Optional.empty();
+        }
+    }
+
     private boolean isBotGenerated(Identity changedBy, ProjectApprovalConfig config)
     {
         if (changedBy == null)
@@ -496,6 +555,18 @@ public class WorkflowEngine
     {
         return stateEquals(stateNames.design(), state) || stateEquals(stateNames.inReview(), state)
                 || stateEquals(stateNames.approved(), state);
+    }
+
+    private boolean isApprovedToWorkingTransition(WorkflowInput input, WorkflowStateNames stateNames)
+    {
+        return stateEquals(stateNames.approved(), input.previousState())
+                && (stateEquals(stateNames.design(), input.currentState())
+                        || stateEquals(stateNames.inReview(), input.currentState()));
+    }
+
+    private boolean hasConfiguredTestVersionField(ProjectApprovalConfig config)
+    {
+        return config.testVersionField() != null && !config.testVersionField().isBlank();
     }
 
     private boolean stateEquals(String configuredState, String actualState)
